@@ -48,10 +48,11 @@
 | Evaluación fuera de muestra contra un benchmark ingenuo, sin sesgo de anticipación | `modelos/datos_modelo.py`, `modelos/evaluacion_*.py`, `modelos/comparacion_modelos.py` | ✓ |
 | Proyección a 6–24 meses con escenarios de riesgo, guardada en la base | `modelos/proyeccion_escenarios.py` → tablas `proyecciones_tpm` y `metricas_modelos` | ✓ |
 | Todo el análisis con un solo comando | `ejecutar_todo.py` | ✓ |
+| Monitor interactivo en Power BI (usado en la presentación) | `dashboard/monitor_tpm.pbix` | ✓ Ver [Dashboard](#13-dashboard) |
 | Dashboard en Python generado desde la base | `dashboard/dashboard_tpm.py` → `salidas/dashboard/` (3 láminas) | ✓ Se regenera con `ejecutar_todo.py` |
-| Versión exploratoria del dashboard en Power BI (Hito 2) | `dashboard/monitor_tpm.pbix` | Complementaria; ver [Dashboard](#13-dashboard) |
-| Informe final (PDF) y presentación | — | En desarrollo |
-| Entrega con tag | Tag `hito-2` (Hito 2); tag `hito-3` al cierre | Hito 3 pendiente |
+| Análisis completo de modelos, evaluación y proyección | `notebooks/03_Proyección_y_análisis.ipynb` (usa el paquete `tpm/`) | ✓ |
+| Informe final (PDF) y presentación | Entregados en la plataforma del curso | ✓ |
+| Entrega con tag | Tag `hito-2` (Hito 2) y tag `hito-3` (entrega final) | ✓ |
 
 **Fecha de corte de los datos:** `2026-09-30`. Todos los resultados de este README corresponden a esa fecha y se reproducen con `python ejecutar_todo.py`.
 
@@ -287,7 +288,7 @@ Todos los scripts están en `modelos/` y se ejecutan en orden con `python ejecut
 Pronostica la TPM usando solo su propia historia. Sirve de punto de comparación para la regla de Taylor: si la regla no le gana a un ARIMA, las variables macro no están aportando.
 
 - **Estacionalidad:** la TPM no muestra estacionalidad (autocorrelación de 0,01 en el rezago 12 de la serie diferenciada), por eso se usa ARIMA y no SARIMA. La TPM la fija el Consejo del BCCh en reuniones a lo largo del año, sin un patrón que se repita cada 12 meses.
-- **Estacionariedad:** el test ADF rechaza la raíz unitaria tanto en nivel (estadístico −3,50; p = 0,008) como en primera diferencia (−5,90; p < 0,001). Aun así, el modelo se estima en diferencias (d = 1) por dos razones: la TPM se mueve en ciclos largos y graduales, muy persistentes, y en la evaluación fuera de muestra el ARIMA con d = 0 tiene el peor desempeño en todos los horizontes.
+- **Estacionariedad:** el test ADF rechaza la raíz unitaria tanto en nivel (estadístico −3,50; p = 0,008) como en primera diferencia (−5,90; p < 0,001). Aun así, el modelo se estima en diferencias (d = 1) porque la TPM se mueve en ciclos largos y graduales, muy persistentes, y modelar sus cambios es más robusto para pronosticar. El ARIMA con d = 0 se reporta solo como prueba de robustez (sección 10): pierde frente al ARIMA con d = 1 a 6 y 12 meses, aunque a 12 meses también le gana a la caminata aleatoria.
 - **Selección del orden:** se prueban p y q entre 0 y 3 y se elige el de menor AIC, usando solo datos hasta 2024-12. Resultado: **ARIMA(2,1,0)**, con coeficientes 0,37 y 0,30. Captura el "momentum" de los ciclos de política monetaria.
 - **Diagnóstico:** los residuos no tienen autocorrelación (Ljung-Box, p = 0,97).
 
@@ -341,8 +342,16 @@ RMSE en puntos porcentuales de TPM. Entre paréntesis se presenta el R² fuera d
 | 12 meses | 3,47 | **2,95 (+0,28)** | 2,97 (+0,27) |
 | 24 meses | 5,01 | 5,74 (−0,31) | **4,97 (+0,02)** |
 
+MAE en puntos porcentuales de TPM:
+
+| Horizonte | Caminata aleatoria | Regla de Taylor | ARIMA(2,1,2) |
+|---|---:|---:|---:|
+| 6 meses | 1,19 | 1,15 | **0,83** |
+| 12 meses | 2,14 | 2,29 | **2,07** |
+| 24 meses | **3,69** | 3,93 | 3,83 |
+
 - **A 6 meses:** ARIMA presenta el menor RMSE, aunque la Regla de Taylor también supera a la caminata aleatoria.
-- **A 12 meses:** la Regla de Taylor obtiene el menor RMSE, superando ligeramente a ARIMA. Ambos modelos mejoran al benchmark.
+- **A 12 meses:** la Regla de Taylor obtiene el menor RMSE, superando ligeramente a ARIMA, que a su vez tiene el menor MAE. Ambos modelos mejoran al benchmark y quedan prácticamente empatados.
 - **A 24 meses:** Taylor presenta un error mayor que la caminata aleatoria. ARIMA obtiene el menor RMSE, pero su ventaja frente al benchmark es muy pequeña.
 
 **Interpretación:** la corrección de los rezagos temporales permite evaluar Taylor utilizando las variables disponibles en cada origen de pronóstico. Los resultados muestran un desempeño competitivo a 6 y 12 meses, mientras que a 24 meses las proyecciones pierden precisión, especialmente al mantener constantes los determinantes macroeconómicos.
@@ -351,15 +360,15 @@ Las evaluaciones utilizan nueve cortes históricos por horizonte, por lo que sus
 
 ### Evaluaciones complementarias
 
-**ARIMA, enero de 2025 a septiembre de 2026** (`modelos/evaluacion_arima.py`; 21 meses, orden elegido con datos hasta 2024-12):
+**ARIMA, enero de 2025 a septiembre de 2026** (`modelos/evaluacion_arima.py`; 21 meses, orden elegido con datos hasta enero de 2024, el primer origen de pronóstico). RMSE en puntos porcentuales de TPM:
 
-| Horizonte | Caminata aleatoria (RMSE) | ARIMA(2,1,0) (RMSE) | R² OOS del ARIMA |
+| Horizonte | Caminata aleatoria | ARIMA(2,1,0) | ARIMA(2,0,1), robustez con d = 0 |
 |---|---:|---:|---:|
-| 1 mes | 0,077 | 0,089 | −0,34 |
-| 6 meses | 0,336 | 0,315 | +0,12 |
-| 12 meses | 1,185 | 0,789 | +0,56 |
+| 1 mes | **0,077** | 0,089 (−0,34) | 0,093 (−0,45) |
+| 6 meses | 0,336 | **0,315 (+0,12)** | 0,341 (−0,03) |
+| 12 meses | 1,185 | **0,789 (+0,56)** | 1,090 (+0,15) |
 
-A un mes gana la caminata aleatoria; el ARIMA gana a 6 y 12 meses.
+Entre paréntesis, el R² fuera de muestra frente a la caminata aleatoria. A un mes gana la caminata aleatoria; el ARIMA(2,1,0) gana a 6 y 12 meses.
 
 **Regla de Taylor, pronóstico a un mes** (`modelos/evaluacion_taylor.py`): 21 pronósticos mensuales entre enero de 2025 y septiembre de 2026, con coeficientes estimados hasta diciembre de 2024 y la TPM observada del mes anterior como rezago.
 
@@ -383,11 +392,25 @@ A un mes la TPM casi no cambia, así que es muy difícil superar la regla de "la
 | Corte | MAE Taylor | RMSE Taylor | MAE ingenuo | RMSE ingenuo |
 |---|---:|---:|---:|---:|
 | 2021-12 | 0,478 | 0,575 | 0,604 | 0,839 |
-| 2022-12 | 0,249 | 0,320 | 0,250 | 0,445 |
+| 2022-12 | 0,249 | 0,319 | 0,250 | 0,445 |
 | 2023-12 | 0,324 | 0,378 | 0,271 | 0,415 |
 | 2024-12 | 0,130 | 0,161 | 0,042 | 0,102 |
 
 La regla obtiene menor RMSE que el benchmark en los cortes de 2021, 2022 y 2023, períodos de grandes movimientos de la TPM. En 2024, con la tasa casi estable, gana el benchmark: **la regla aporta más cuando la política monetaria está en movimiento.**
+
+### ¿La mejora es significativa? Test de Clark y West (2007)
+
+La caminata aleatoria está anidada en la regla de Taylor (es el caso con ρ = 1 y el resto de los coeficientes en cero), por eso se usa el test de Clark y West, diseñado para modelos anidados, con errores HAC. Se calcula en `notebooks/03_Proyección_y_análisis.ipynb`. Hipótesis nula: la regla no mejora a la caminata aleatoria.
+
+| Evaluación | p-valor |
+|---|---:|
+| Cortes 2016–2024, 6 meses | 0,068 |
+| Cortes 2016–2024, 12 meses | 0,091 |
+| Cortes 2016–2024, 24 meses | 0,354 |
+| Pronóstico a un mes, 2025–2026 | 0,973 |
+| Validación temporal, 48 pronósticos (2022–2025) | 0,027 |
+
+La mejora de la regla es significativa al 10 % a 6 y 12 meses y al 5 % en la validación temporal, cuando la TPM estaba en movimiento. A 24 meses y en el período reciente, de tasa casi estable, no hay mejora significativa.
 
 **Archivo de resultados:** al ejecutar `python -m modelos.validacion_temporal`, el programa genera automáticamente `salidas/resultados/validacion_temporal_taylor.csv`, que contiene las métricas MAE y RMSE de Taylor y la caminata aleatoria para los cuatro cortes de evaluación.
 
@@ -414,7 +437,7 @@ Los shocks son supuestos ilustrativos y no pronósticos de las variables explica
 | Riesgo al alza | Las expectativas aumentan 1 pp y Fed Funds sube 0,5 pp |
 | Riesgo a la baja | La brecha de actividad disminuye 2 pp, las expectativas bajan 0,5 pp y Fed Funds cae 1 pp |
 
-### Resultados de Taylor corregidos
+### Resultados de la proyección
 
 | Escenario | 6 meses (mar-2027) | 12 meses (sep-2027) | 24 meses (sep-2028) |
 |---|---:|---:|---:|
@@ -422,9 +445,11 @@ Los shocks son supuestos ilustrativos y no pronósticos de las variables explica
 | Convergencia | 4,37 % | 4,19 % | 3,97 % |
 | Riesgo al alza | 5,98 % | 6,82 % | 7,56 % |
 | Riesgo a la baja | 3,29 % | 2,61 % | 2,00 % |
+| ARIMA(2,1,0) | 4,50 % | 4,50 % | 4,50 % |
+| IC 80 % del ARIMA | 2,64 % – 6,36 % | 1,23 % – 7,77 % | 0,50 % – 9,72 % |
 | Caminata aleatoria | 4,50 % | 4,50 % | 4,50 % |
 
-Los resultados de Taylor fueron recalculados utilizando la información disponible al cierre del período de estimación. Las proyecciones ARIMA y sus intervalos deben verificarse por separado antes de actualizar sus cifras.
+El límite inferior del intervalo del ARIMA se acota en 0,5 %, el mínimo histórico de la TPM. El intervalo se abre rápido con el horizonte: a 24 meses la incertidumbre es muy alta.
 
 ### Interpretación económica
 
@@ -433,7 +458,7 @@ Los resultados de Taylor fueron recalculados utilizando la información disponib
 - **Riesgo al alza:** un aumento de las expectativas de inflación y de Fed Funds eleva la TPM proyectada hasta aproximadamente 7,56 %.
 - **Riesgo a la baja:** un deterioro de la actividad, acompañado de menores expectativas y tasas externas, reduce la TPM proyectada hasta aproximadamente 2,00 %.
 
-La diferencia respecto de las proyecciones anteriores se explica por la actualización del conjunto de información utilizado para iniciar el pronóstico. No corresponde atribuirla únicamente al cambio en la expectativa de inflación.
+- **ARIMA:** proyecta que la TPM se mantiene en 4,50 %, porque los últimos cambios de la tasa fueron nulos y el modelo solo usa la historia de la TPM.
 
 Archivos generados: modelos/proyeccion_escenarios.py genera salidas/resultados/proyeccion_escenarios.csv, salidas/graficos/proyeccion_escenarios.png y las tablas proyecciones_tpm y metricas_modelos en SQLite. Por separado, modelos/proyeccion_taylor.py genera salidas/resultados/proyeccion_taylor_24m.csv, mientras que modelos/grafico_proyeccion_taylor.py genera el gráfico salidas/graficos/proyeccion_tpm_24m.png.
 
@@ -451,19 +476,24 @@ Estas trayectorias son proyecciones condicionadas de los modelos, no decisiones 
 
 ### Limitaciones
 
-- **Pocos cortes de evaluación:** son nueve cortes por horizonte, con períodos de pronóstico que se superponen. Hay poca evidencia independiente y no se aplicó un test formal de significancia de las diferencias (por ejemplo, Diebold-Mariano).
+- **Pocos cortes de evaluación:** son nueve cortes por horizonte, con períodos de pronóstico que se superponen. Hay poca evidencia independiente: en el test de Clark y West, la mejora de la regla es significativa solo al 10 % a 6 y 12 meses, y no lo es a 24 meses.
 - **Determinantes constantes:** mantener fijas las variables explicativas es una simplificación que perjudica a la regla en horizontes largos. Un modelo que incorpore pronósticos de inflación, actividad y tasas internacionales podría mejorar su desempeño.
 - **Información de la proyección final:** la Regla de Taylor utiliza `fila_pronostico()` para incorporar las variables disponibles al cierre de septiembre de 2026. Esto incluye la EEE de 3,3 % y la brecha de actividad de −1,76 %, calculada con información del Imacec hasta julio de 2026 debido al rezago de publicación. Se mantienen constantes los determinantes en el escenario base, lo que constituye una simplificación para horizontes largos.
 - **Datos revisados:** la brecha en tiempo real usa el Imacec en su versión actual, no la que se conocía en cada fecha; las revisiones posteriores del Imacec no se capturan.
 - **Período reciente acotado:** el período 2025–2026 cubre un solo ciclo de política monetaria (recortes graduales), con pocos meses de cambio.
-- **Estabilidad numérica:** el ARIMA(3,0,3) de la evaluación complementaria puede dar resultados levemente distintos según la versión de `statsmodels`; las cifras centrales no cambian.
+- **Estabilidad numérica:** el ARIMA(2,0,1) de la evaluación complementaria puede dar resultados levemente distintos según la versión de `statsmodels`; las cifras centrales no cambian.
 - El desempeño pasado no garantiza el desempeño futuro.
 
 ---
 
 ## 13. Dashboard
 
-El dashboard oficial se genera en Python con `dashboard/dashboard_tpm.py`. El script lee solo desde `data/base.db` (las series, las consultas de `sql/consultas.sql` y las tablas `proyecciones_tpm` y `metricas_modelos`) y escribe tres láminas en `salidas/dashboard/`, que se usan en la presentación y en el informe. Es el último paso de `ejecutar_todo.py`, así que se actualiza solo cada vez que cambian los datos o los modelos.
+El proyecto tiene dos versiones del dashboard, con las mismas cifras:
+
+- **Monitor interactivo en Power BI** (`dashboard/monitor_tpm.pbix`): es el que se usa en la presentación. Incluye el semáforo de los determinantes, la trayectoria de la TPM y las tablas de evaluación de los modelos. Para abrirlo se necesita Power BI Desktop.
+- **Dashboard en Python** (`dashboard/dashboard_tpm.py`): cumple el requisito de la guía del Hito 3 de generarse con código desde la base SQL, sin pasos manuales.
+
+El script en Python lee solo desde `data/base.db` (las series, las consultas de `sql/consultas.sql` y las tablas `proyecciones_tpm` y `metricas_modelos`) y escribe tres láminas en `salidas/dashboard/`, que se usan en la presentación y en el informe. Es el último paso de `ejecutar_todo.py`, así que se actualiza solo cada vez que cambian los datos o los modelos.
 
 ```bash
 python -m dashboard.dashboard_tpm
@@ -489,11 +519,9 @@ A la izquierda, la TPM efectiva y su proyección a 24 meses: ARIMA(2,1,0) con su
 
 ![Proyección](docs/imagenes/3_proyeccion.png)
 
-### Versión exploratoria en Power BI
+### Monitor en Power BI y dashboard en Python
 
-En el Hito 2 se construyó una primera versión del monitor en Power BI (`dashboard/monitor_tpm.pbix`), siguiendo el plan original del curso. Se conserva como versión exploratoria; para abrirla se necesita Power BI Desktop.
-
-Para la entrega final se pasó a un dashboard en Python por cuatro razones:
+El monitor en Power BI partió en el Hito 2 y se actualizó para la entrega final; es la versión interactiva que se muestra en la presentación. El dashboard en Python se mantiene por cuatro razones:
 
 1. **Requisito de la entrega final.** La guía del Hito 3 pide que el dashboard se genere con código a partir de la base SQL y que se pueda regenerar sin pasos manuales.
 2. **Reproducibilidad.** El dashboard en Python se rehace con `python ejecutar_todo.py` en cualquier computador con Python; el archivo de Power BI requiere el programa instalado y actualizar los datos a mano.
@@ -655,7 +683,12 @@ Proyecto_Economia/
 ├── sql/
 │   └── consultas.sql         # consultas comentadas: JOIN, GROUP BY y función de ventana
 ├── notebooks/
-│   └── 02_analisis_coyuntura.ipynb   # análisis de coyuntura
+│   ├── 02_analisis_coyuntura.ipynb   # análisis de coyuntura
+│   └── 03_Proyección_y_análisis.ipynb # modelos, evaluación, Clark-West y proyección
+├── tpm/                      # funciones reutilizables que usa el notebook 03
+│   ├── arima.py, taylor.py   #   estimación de los modelos
+│   ├── evaluacion.py, metricas.py  # evaluación fuera de muestra y métricas
+│   └── proyeccion.py         #   proyección y escenarios
 ├── modelos/
 │   ├── datos_modelo.py           # panel para los modelos: rezagos de publicación y brecha HP en tiempo real
 │   ├── correlaciones_tpm.py      # correlaciones cruzadas y rezagos de la TPM
@@ -672,13 +705,12 @@ Proyecto_Economia/
 │   ├── grafico_taylor.py             # gráfico de la evaluación de la regla
 │   └── grafico_proyeccion_taylor.py  # gráfico de la proyección de la regla
 ├── dashboard/
-│   ├── dashboard_tpm.py      # dashboard oficial en Python: lee la base y genera las láminas
-│   └── monitor_tpm.pbix      # versión exploratoria en Power BI (Hito 2)
-├── salidas/                   # resultados generados por el código y material del informe
+│   ├── dashboard_tpm.py      # dashboard en Python: lee la base y genera las láminas
+│   └── monitor_tpm.pbix      # monitor interactivo en Power BI (presentación)
+├── salidas/                   # resultados generados por el código; NO se sube a GitHub
 │   ├── resultados/           # tablas (CSV), ver detalle abajo
 │   ├── graficos/             # gráficos de los modelos (PNG)
-│   ├── dashboard/            # láminas del dashboard (PNG) y semáforo (CSV)
-│   └── *.md                  # borradores de secciones del informe final
+│   └── dashboard/            # láminas del dashboard (PNG) y semáforo (CSV)
 ├── data/                     # se genera al ejecutar carga.py; NO se sube a GitHub
 │   ├── raw/bcch/, raw/fred/  #   un CSV por serie
 │   └── base.db               #   base de datos SQLite
@@ -689,7 +721,7 @@ Proyecto_Economia/
 └── README.md
 ```
 
-**No se suben al repositorio:** `.env`, `data/`, la base `*.db` ni `.venv/`. El `.gitignore` los excluye; cada integrante los genera en su computador.
+**No se suben al repositorio:** `.env`, `data/`, `salidas/`, la base `*.db` ni `.venv/`. El `.gitignore` los excluye; cada integrante los genera en su computador.
 
 ### Contenido de `salidas/`
 
@@ -715,8 +747,6 @@ Todo lo que está en `resultados/`, `graficos/` y `dashboard/` se regenera con `
 | `resultados/evaluacion_taylor_metricas.csv`, `evaluacion_taylor_detalle.csv` | `evaluacion_taylor.py` | MAE, RMSE y pronósticos mensuales de Taylor vs caminata aleatoria (2025–2026) |
 | `resultados/validacion_temporal_taylor.csv` | `validacion_temporal.py` | MAE y RMSE de Taylor y caminata aleatoria en cuatro cortes temporales |
 
-Los archivos `.md` de `salidas/` (`introduccion.md`, `datos.md`, `resultados_taylor.md`, `analisis_proyecciones.md`, `estructura_informe.md` y `guia_ejecucion_taylor.md`) son borradores de trabajo; su contenido está integrado en este README.
-
 ---
 
 ## 16. Informe final
@@ -734,7 +764,7 @@ El informe final se entrega en PDF y sigue la estructura sugerida por la guía d
 | 7. Discusión, limitaciones y conclusiones | Proyección, escenarios de riesgo, respuesta a la pregunta y mejoras posibles | Secciones 11 y 12 |
 | 8. Referencias y anexos | Fuentes, referencias, tablas y gráficos complementarios | Sección 19 y `salidas/` |
 
-Las cifras y conclusiones del informe y de la presentación deben coincidir con los resultados reproducibles del repositorio. El dashboard en Python se incorpora a la presentación.
+Las cifras y conclusiones del informe y de la presentación coinciden con los resultados reproducibles del repositorio. La presentación usa el monitor en Power BI.
 
 ---
 
@@ -791,7 +821,7 @@ git push origin hito-3
 |---|---|---|---|
 | Hito 1: Propuesta | Semana 4 | Variable objetivo, pregunta de proyección, series tentativas, mecanismos y repositorio | Entregado |
 | Hito 2: Avance de datos | Semana 8 | Extracción por API, base relacional poblada, consultas SQL y análisis de coyuntura inicial (tag `hito-2`) | Entregado |
-| Hito 3: Entrega final | Semana 13 | Informe final (PDF), presentación con dashboard en Python generado desde la base, y repositorio reproducible (tag `hito-3`) | En curso: modelos, evaluación, proyección y dashboard listos; informe y presentación en desarrollo |
+| Hito 3: Entrega final | Semana 13 | Informe final (PDF), presentación con el monitor en Power BI, dashboard en Python generado desde la base y repositorio reproducible (tag `hito-3`) | Entregado |
 | Defensa | Semanas 14–15 | Presentación de 15 minutos apoyada en el dashboard y preguntas | Pendiente |
 
 ---
